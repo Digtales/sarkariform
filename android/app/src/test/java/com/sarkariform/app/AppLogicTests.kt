@@ -112,15 +112,17 @@ class AppLogicTests {
 
     @Test
     fun retrofitCandidateUrlsIncludeLocalhostAndEmulatorFallbacks() {
-        val urls = RetrofitClient.candidateBaseUrls("http://192.168.31.179:8000/")
+        val localUrls = RetrofitClient.candidateBaseUrls("http://192.168.31.179:8000/")
         assertEquals(
             listOf(
                 "http://192.168.31.179:8000/",
                 "http://127.0.0.1:8000/",
                 "http://10.0.2.2:8000/"
             ),
-            urls
+            localUrls
         )
+        val prodUrls = RetrofitClient.candidateBaseUrls("https://sarkariform-production.up.railway.app/")
+        assertEquals(listOf("https://sarkariform-production.up.railway.app/"), prodUrls)
     }
 
     @Test

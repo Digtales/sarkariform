@@ -41,6 +41,9 @@ object RetrofitClient {
     private var stickyBaseUrl: String? = null
 
     fun candidateBaseUrls(configuredUrl: String = BuildConfig.API_BASE_URL): List<String> {
+        if (configuredUrl.startsWith("https://", ignoreCase = true)) {
+            return listOf(configuredUrl)
+        }
         return listOf(
             configuredUrl,
             "http://127.0.0.1:8000/",
@@ -76,8 +79,8 @@ object RetrofitClient {
     }
 
     private val okHttp = OkHttpClient.Builder()
-        .connectTimeout(3, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .addInterceptor(fallbackInterceptor)
         .build()
 

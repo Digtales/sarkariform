@@ -16,7 +16,7 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "API_BASE_URL", "\"http://192.168.31.179:8000/\"")
+        buildConfigField("String", "API_BASE_URL", "\"https://sarkariform-production.up.railway.app/\"")
         buildConfigField(
             "String",
             "PLAY_STORE_URL",

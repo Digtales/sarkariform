@@ -101,7 +101,8 @@ def create_app(
 
     @app.get("/health", tags=["System"])
     def health_check() -> dict[str, str]:
-        return {"status": "ok", "database_backend": settings.database_backend}
+        db_mode = "mongodb" if settings.database_backend.startswith("mongodb") and settings.mongodb_uri else "sqlite"
+        return {"status": "ok", "database_backend": db_mode}
 
     @app.get("/api/v1/meta/filters", response_model=FilterMetadata, tags=["System"])
     def get_filter_metadata() -> FilterMetadata:
