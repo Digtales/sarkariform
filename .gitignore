@@ -1,0 +1,21 @@
+# Secrets & local env
+.env
+backend/.env
+firebase-service-account.json
+*.jks
+*.keystore
+
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.db
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.iml
+.idea/
