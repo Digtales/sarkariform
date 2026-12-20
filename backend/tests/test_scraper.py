@@ -9,7 +9,9 @@ from app.scraper.base import (
     infer_qualifications,
     normalize_raw_item,
     parse_html_links,
+    parse_rrb_chunk_notices,
     parse_rrb_notice_items,
+    parse_rrb_whatsnew_json,
     parse_rss_items,
     parse_ssc_json_notices,
     parse_ssc_notice_cards,
@@ -152,6 +154,19 @@ class ScraperTests(unittest.TestCase):
             "https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/result_writeup.pdf",
         )
         self.assertIn("2026-12-18", items[0].summary)
+
+    def test_rrb_whatsnew_json_and_chunk_parsers(self) -> None:
+        api_json = '{"success":true,"result":[{"title":"CEN 01/2027 ALP Notification","pdfUrl":"/cen01.pdf"}]}'
+        api_items = parse_rrb_whatsnew_json(api_json, "https://www.rrbapply.gov.in")
+        self.assertEqual(len(api_items), 1)
+        self.assertEqual(api_items[0].url, "https://www.rrbapply.gov.in/cen01.pdf")
+
+        chunk_js = 'this.notices=[{text:"\\u{1F514}CEN No. 09/26 - Recruitment for Isolated Categories",startDate:"05.11.2026",endDate:"04.12.2026"}]'
+        # Normalize JS unicode brace escape or standard \\uXXXX
+        chunk_js_std = 'this.notices=[{text:"CEN No. 09/26 - Recruitment for Isolated Categories",startDate:"05.11.2026",endDate:"04.12.2026"}]'
+        chunk_items = parse_rrb_chunk_notices(chunk_js_std, "https://www.rrbapply.gov.in")
+        self.assertEqual(len(chunk_items), 1)
+        self.assertIn("CEN No. 09/26", chunk_items[0].title)
 
 
 if __name__ == "__main__":

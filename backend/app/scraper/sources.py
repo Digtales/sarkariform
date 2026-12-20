@@ -24,10 +24,10 @@ OFFICIAL_SOURCES: list[PortalSource] = [
         name="rrb",
         organization="Railway Recruitment Board (RRB)",
         base_url="https://www.rrbapply.gov.in",
-        feed_url="https://www.rrbapply.gov.in/",
-        source_type="rrb_spa",
+        feed_url="https://api.recruitmentrrb.in/api/Advertisement/WhatsNew",
+        source_type="rrb_api",
         default_state="All-India",
-        render_js=True,
+        render_js=False,
     ),
     PortalSource(
         name="ibps",

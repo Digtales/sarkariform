@@ -360,6 +360,58 @@ def parse_rrb_notice_items(html_text: str, base_url: str) -> list[RawNoticeItem]
     return items
 
 
+def parse_rrb_whatsnew_json(json_text: str, base_url: str) -> list[RawNoticeItem]:
+    """Parse https://api.recruitmentrrb.in/api/Advertisement/WhatsNew JSON response."""
+    payload = json.loads(json_text)
+    rows = payload.get("result") or []
+    items: list[RawNoticeItem] = []
+    for row in rows:
+        title = str(
+            row.get("title")
+            or row.get("advertisementName")
+            or row.get("description")
+            or row.get("cenNumber")
+            or ""
+        ).strip()
+        if len(title) < 8:
+            continue
+        link = str(row.get("pdfUrl") or row.get("url") or base_url).strip()
+        items.append(
+            RawNoticeItem(
+                title=title,
+                url=urllib.parse.urljoin(base_url, link),
+                summary="Live recruitment notification from official RRB portal.",
+            )
+        )
+    return items
+
+
+def parse_rrb_chunk_notices(js_text: str, base_url: str) -> list[RawNoticeItem]:
+    """Extract ticker notices embedded in rrbapply.gov.in Angular chunk when WhatsNew is empty."""
+    items: list[RawNoticeItem] = []
+    seen: set[str] = set()
+    pattern = re.compile(
+        r'text:"([^"]+)"\s*,\s*startDate:"([^"]*)"\s*,\s*endDate:"([^"]*)"',
+        re.S,
+    )
+    for raw_text, start_dt, end_dt in pattern.findall(js_text):
+        cleaned = re.sub(r"\\u\{[0-9a-fA-F]+\}", "", raw_text)
+        cleaned = cleaned.encode("utf-8").decode("unicode_escape", errors="ignore")
+        cleaned = cleaned.replace("\U0001f514", "").lstrip("🔔 ").strip()
+        if len(cleaned) < 8 or cleaned in seen:
+            continue
+        seen.add(cleaned)
+        window = f" ({start_dt} to {end_dt})" if start_dt and end_dt else ""
+        items.append(
+            RawNoticeItem(
+                title=f"{cleaned}{window}",
+                url=base_url,
+                summary="Announcement from official RRB apply portal (rrbapply.gov.in).",
+            )
+        )
+    return items
+
+
 def normalize_raw_item(raw: RawNoticeItem, source: PortalSource) -> NoticeCreate:
     category = infer_category(raw.title)
     combined_text = f"{raw.title} {raw.summary} {source.organization}"

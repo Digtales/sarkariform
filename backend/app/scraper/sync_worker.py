@@ -20,7 +20,9 @@ from app.scraper.base import (
     PortalSource,
     normalize_raw_item,
     parse_html_links,
+    parse_rrb_chunk_notices,
     parse_rrb_notice_items,
+    parse_rrb_whatsnew_json,
     parse_rss_items,
     parse_ssc_json_notices,
     parse_ssc_notice_cards,
@@ -51,7 +53,11 @@ def _find_headless_browser() -> str | None:
     return None
 
 
-def default_fetcher(url: str, render_js: bool = False) -> str:
+def default_fetcher(
+    url: str,
+    render_js: bool = False,
+    extra_headers: dict[str, str] | None = None,
+) -> str:
     if render_js:
         browser = _find_headless_browser()
         if browser:
@@ -83,12 +89,15 @@ def default_fetcher(url: str, render_js: bool = False) -> str:
     retries = Retry(total=3, backoff_factor=0.8, status_forcelist=(500, 502, 503, 504))
     session.mount("https://", HTTPAdapter(max_retries=retries))
     session.mount("http://", HTTPAdapter(max_retries=retries))
+    headers = {
+        "User-Agent": settings.scraper_user_agent,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
     resp = session.get(
         url,
-        headers={
-            "User-Agent": settings.scraper_user_agent,
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        },
+        headers=headers,
         timeout=settings.scraper_timeout_seconds,
     )
     resp.raise_for_status()
@@ -113,7 +122,33 @@ class SyncWorker:
     def _fetch_source(self, source: PortalSource) -> str:
         if self.fetcher is not None:
             return self.fetcher(source.feed_url)
-        return default_fetcher(source.feed_url, render_js=source.render_js)
+        extra = None
+        if source.source_type == "rrb_api":
+            extra = {
+                "Origin": source.base_url,
+                "Referer": f"{source.base_url.rstrip('/')}/",
+                "Accept": "application/json",
+            }
+        return default_fetcher(source.feed_url, render_js=source.render_js, extra_headers=extra)
+
+    def _fetch_rrb_fallback_chunks(self, base_url: str) -> list:
+        import re as _re
+
+        try:
+            home_html = default_fetcher(base_url, render_js=False)
+            main_match = _re.search(r'src=["\'](main-[A-Z0-9]+\.js)["\']', home_html)
+            if not main_match:
+                return []
+            main_js = default_fetcher(f"{base_url.rstrip('/')}/{main_match.group(1)}", render_js=False)
+            for chunk_name in sorted(set(_re.findall(r'chunk-[A-Z0-9]+\.js', main_js))):
+                chunk_js = default_fetcher(f"{base_url.rstrip('/')}/{chunk_name}", render_js=False)
+                if "initializeNotices" in chunk_js:
+                    items = parse_rrb_chunk_notices(chunk_js, base_url)
+                    if items:
+                        return items
+        except Exception as exc:
+            logger.debug("RRB fallback chunk fetch failed: %s", exc)
+        return []
 
     def run_once(self, max_per_source: int = 40, send_notifications: bool = True) -> SyncSummary:
         inserted = 0
@@ -123,23 +158,34 @@ class SyncWorker:
 
         for source in self.sources:
             try:
-                body = self._fetch_source(source)
-                if source.source_type == "rss":
-                    raw_items = parse_rss_items(body, source.base_url)
-                elif source.source_type == "ssc_json":
-                    raw_items = parse_ssc_json_notices(body, source.base_url)
-                elif source.source_type == "ssc_spa":
-                    raw_items = parse_ssc_notice_cards(body, source.base_url)
-                elif source.source_type == "rrb_spa":
-                    raw_items = parse_rrb_notice_items(body, source.base_url)
+                if source.source_type == "rrb_api" and self.fetcher is None:
+                    try:
+                        body = self._fetch_source(source)
+                        raw_items = parse_rrb_whatsnew_json(body, source.base_url)
+                    except Exception:
+                        raw_items = []
+                    if not raw_items:
+                        raw_items = self._fetch_rrb_fallback_chunks(source.base_url)
                 else:
-                    raw_items = parse_html_links(
-                        body,
-                        source.base_url,
-                        keywords=source.link_keywords,
-                        url_keywords=source.url_keywords,
-                        exclude_keywords=source.exclude_keywords,
-                    )
+                    body = self._fetch_source(source)
+                    if source.source_type == "rss":
+                        raw_items = parse_rss_items(body, source.base_url)
+                    elif source.source_type == "ssc_json":
+                        raw_items = parse_ssc_json_notices(body, source.base_url)
+                    elif source.source_type == "ssc_spa":
+                        raw_items = parse_ssc_notice_cards(body, source.base_url)
+                    elif source.source_type == "rrb_api":
+                        raw_items = parse_rrb_whatsnew_json(body, source.base_url)
+                    elif source.source_type == "rrb_spa":
+                        raw_items = parse_rrb_notice_items(body, source.base_url)
+                    else:
+                        raw_items = parse_html_links(
+                            body,
+                            source.base_url,
+                            keywords=source.link_keywords,
+                            url_keywords=source.url_keywords,
+                            exclude_keywords=source.exclude_keywords,
+                        )
 
                 limit = min(max_per_source, source.max_items)
                 for raw in raw_items[:limit]:
