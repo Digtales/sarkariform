@@ -40,6 +40,8 @@ class SarkariRepository(
         qualification: String? = null,
         triggerLiveScrape: Boolean = false
     ): Result<Int> {
+        val thirtyDaysAgoMs = System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
+        dao.purgeCachedOlderThan(thirtyDaysAgoMs)
         return runCatching {
             if (triggerLiveScrape) {
                 runCatching { api.triggerLiveSync() }

@@ -204,10 +204,12 @@ class SyncWorker:
                 logger.warning("Sync error for %s", msg)
                 errors.append(msg)
 
+        purged = self.repo.purge_expired(settings.notice_retention_days)
         return SyncSummary(
             sources_checked=len(self.sources),
             inserted=inserted,
             updated=updated,
             skipped_duplicates=skipped,
+            purged_expired=purged,
             errors=errors,
         )

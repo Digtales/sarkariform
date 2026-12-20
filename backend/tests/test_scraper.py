@@ -168,6 +168,46 @@ class ScraperTests(unittest.TestCase):
         self.assertEqual(len(chunk_items), 1)
         self.assertIn("CEN No. 09/26", chunk_items[0].title)
 
+    def test_purge_expired_deletes_notices_older_than_30_days(self) -> None:
+        from datetime import datetime, timedelta, timezone
+        from app.models.schemas import NoticeCreate
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = SQLiteNoticeRepository(str(Path(tmpdir) / "retention.db"))
+            try:
+                repo.init_schema()
+                _, old_notice = repo.upsert_notice(
+                    NoticeCreate(
+                        slug="old-notice",
+                        title="Old Notice 2026",
+                        organization="SSC",
+                        category=NoticeCategory.LATEST_JOB,
+                        official_source_url="https://ssc.gov.in",
+                    )
+                )
+                _, fresh_notice = repo.upsert_notice(
+                    NoticeCreate(
+                        slug="fresh-notice",
+                        title="Fresh Notice 2026",
+                        organization="SSC",
+                        category=NoticeCategory.LATEST_JOB,
+                        official_source_url="https://ssc.gov.in",
+                    )
+                )
+                old_ts = (datetime.now(timezone.utc) - timedelta(days=35)).isoformat()
+                repo._conn.execute(
+                    "UPDATE notices SET updated_at = ? WHERE id = ?",
+                    (old_ts, old_notice.id),
+                )
+                repo._conn.commit()
+
+                purged = repo.purge_expired(retention_days=30)
+                self.assertEqual(purged, 1)
+                self.assertIsNone(repo.get_notice(old_notice.id))
+                self.assertIsNotNone(repo.get_notice(fresh_notice.id))
+            finally:
+                repo.close()
+
 
 if __name__ == "__main__":
     unittest.main()

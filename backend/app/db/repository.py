@@ -71,6 +71,11 @@ class NoticeRepository(ABC):
     def count_all(self) -> int:
         ...
 
+    @abstractmethod
+    def purge_expired(self, retention_days: int = 30) -> int:
+        """Delete notices older than retention_days and return deleted count."""
+        ...
+
     def close(self) -> None:
         pass
 
@@ -296,6 +301,21 @@ class SQLiteNoticeRepository(NoticeRepository):
             row = self._conn.execute("SELECT COUNT(*) AS cnt FROM notices").fetchone()
         return int(row["cnt"]) if row else 0
 
+    def purge_expired(self, retention_days: int = 30) -> int:
+        cutoff_dt = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat()
+        cutoff_date = (date.today() - timedelta(days=retention_days)).isoformat()
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                DELETE FROM notices
+                WHERE updated_at < ?
+                   OR (apply_end IS NOT NULL AND apply_end < ?)
+                """,
+                (cutoff_dt, cutoff_date),
+            )
+            self._conn.commit()
+            return int(cur.rowcount or 0)
+
     def close(self) -> None:
         with self._lock:
             self._conn.close()
@@ -321,6 +341,13 @@ class MongoNoticeRepository(NoticeRepository):
         )
         self._col.create_index([("important_dates.apply_end", ASCENDING)])
         self._col.create_index([("title", TEXT), ("organization", TEXT), ("summary", TEXT)])
+        try:
+            self._col.create_index(
+                [("updated_at", ASCENDING)],
+                expireAfterSeconds=max(settings.notice_retention_days, 1) * 86400,
+            )
+        except Exception:
+            pass
 
     def _doc_to_notice(self, doc: dict) -> NoticeOut:
         normalized = dict(doc)
@@ -422,6 +449,19 @@ class MongoNoticeRepository(NoticeRepository):
 
     def count_all(self) -> int:
         return self._col.count_documents({})
+
+    def purge_expired(self, retention_days: int = 30) -> int:
+        cutoff_dt = datetime.now(timezone.utc) - timedelta(days=retention_days)
+        cutoff_date = (date.today() - timedelta(days=retention_days)).isoformat()
+        res = self._col.delete_many(
+            {
+                "$or": [
+                    {"updated_at": {"$lt": cutoff_dt}},
+                    {"important_dates.apply_end": {"$lt": cutoff_date}},
+                ]
+            }
+        )
+        return int(res.deleted_count)
 
     def close(self) -> None:
         self._client.close()

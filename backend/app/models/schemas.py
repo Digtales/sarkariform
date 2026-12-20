@@ -131,6 +131,7 @@ class SyncSummary(BaseModel):
     inserted: int
     updated: int
     skipped_duplicates: int
+    purged_expired: int = 0
     errors: list[str] = Field(default_factory=list)
     synced_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

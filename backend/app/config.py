@@ -19,6 +19,7 @@ class Settings:
     mongodb_db_name: str = os.getenv("MONGODB_DB_NAME", "sarkari_form")
 
     sync_interval_minutes: int = int(os.getenv("SYNC_INTERVAL_MINUTES", "30"))
+    notice_retention_days: int = int(os.getenv("NOTICE_RETENTION_DAYS", "30"))
     scraper_timeout_seconds: int = int(os.getenv("SCRAPER_TIMEOUT_SECONDS", "15"))
     scraper_user_agent: str = os.getenv(
         "SCRAPER_USER_AGENT",

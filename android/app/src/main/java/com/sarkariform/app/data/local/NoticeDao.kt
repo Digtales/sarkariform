@@ -21,6 +21,9 @@ interface NoticeDao {
     @Query("DELETE FROM cached_notices")
     suspend fun clearCachedNotices()
 
+    @Query("DELETE FROM cached_notices WHERE cachedAtEpochMs < :cutoffMs")
+    suspend fun purgeCachedOlderThan(cutoffMs: Long)
+
     @Transaction
     suspend fun replaceNotices(items: List<CachedNoticeEntity>) {
         clearCachedNotices()

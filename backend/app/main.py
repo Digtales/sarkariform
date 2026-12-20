@@ -36,6 +36,7 @@ def create_app(
     async def lifespan(app: FastAPI):
         active_repo = repo or build_repository()
         active_repo.init_schema()
+        active_repo.purge_expired(settings.notice_retention_days)
         app.state.repo = active_repo
         if should_seed:
             seeded = seed_if_empty(active_repo)
