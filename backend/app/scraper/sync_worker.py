@@ -22,6 +22,7 @@ from app.scraper.base import (
     parse_html_links,
     parse_rrb_notice_items,
     parse_rss_items,
+    parse_ssc_json_notices,
     parse_ssc_notice_cards,
 )
 from app.scraper.sources import OFFICIAL_SOURCES
@@ -56,10 +57,13 @@ def default_fetcher(url: str, render_js: bool = False) -> str:
         if browser:
             cmd = [
                 browser,
-                "--headless",
+                "--headless=new",
                 "--disable-gpu",
+                "--disable-extensions",
+                "--disable-background-networking",
+                "--blink-settings=imagesEnabled=false",
                 "--dump-dom",
-                "--virtual-time-budget=9000",
+                "--virtual-time-budget=5000",
             ]
             if os.name != "nt":
                 cmd.extend(["--no-sandbox", "--disable-dev-shm-usage"])
@@ -70,7 +74,7 @@ def default_fetcher(url: str, render_js: bool = False) -> str:
                 text=True,
                 encoding="utf-8",
                 errors="ignore",
-                timeout=35,
+                timeout=25,
             )
             if proc.stdout and len(proc.stdout) > 500:
                 return proc.stdout
@@ -122,6 +126,8 @@ class SyncWorker:
                 body = self._fetch_source(source)
                 if source.source_type == "rss":
                     raw_items = parse_rss_items(body, source.base_url)
+                elif source.source_type == "ssc_json":
+                    raw_items = parse_ssc_json_notices(body, source.base_url)
                 elif source.source_type == "ssc_spa":
                     raw_items = parse_ssc_notice_cards(body, source.base_url)
                 elif source.source_type == "rrb_spa":

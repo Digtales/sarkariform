@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -257,6 +258,36 @@ def parse_html_links(
         if existing is None or len(text) > len(existing.title):
             results_by_url[abs_url] = RawNoticeItem(title=text, url=abs_url)
     return list(results_by_url.values())
+
+
+def parse_ssc_json_notices(json_text: str, base_url: str) -> list[RawNoticeItem]:
+    """Parse SSC's official public JSON notice-board API response."""
+    import html as html_lib
+
+    payload = json.loads(json_text)
+    rows = payload.get("data") or []
+    items: list[RawNoticeItem] = []
+
+    for row in rows:
+        headline = html_lib.unescape(html_lib.unescape(str(row.get("headline") or "")))
+        headline = headline.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
+        headline = " ".join(headline.split())
+        if len(headline) < 10:
+            continue
+
+        attachments = row.get("attachments") or []
+        target_url = urllib.parse.urljoin(base_url, "/home/notice-board")
+        if attachments and isinstance(attachments, list):
+            raw_path = str(attachments[0].get("path") or "").replace("\\", "/").lstrip("/")
+            if raw_path:
+                encoded_path = urllib.parse.quote(raw_path, safe="/")
+                target_url = urllib.parse.urljoin(base_url, f"/api/attachment/{encoded_path}")
+
+        created_at = str(row.get("createdAt") or "")[:10]
+        summary = f"Published on {created_at} on SSC official Notice Board." if created_at else "Official notice published on SSC Notice Board."
+        items.append(RawNoticeItem(title=headline, url=target_url, summary=summary))
+
+    return items
 
 
 def parse_ssc_notice_cards(html_text: str, base_url: str) -> list[RawNoticeItem]:

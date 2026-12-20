@@ -11,6 +11,7 @@ from app.scraper.base import (
     parse_html_links,
     parse_rrb_notice_items,
     parse_rss_items,
+    parse_ssc_json_notices,
     parse_ssc_notice_cards,
 )
 from app.scraper.sync_worker import SyncWorker
@@ -134,6 +135,23 @@ class ScraperTests(unittest.TestCase):
         self.assertIn("10th", infer_qualifications("Engagement of Act Apprentices 2026-27"))
         self.assertIn("ITI", infer_qualifications("Engagement of Act Apprentices 2026-27"))
         self.assertIn("Diploma", infer_qualifications("Recruitment to the post of Technical Assistant"))
+
+    def test_ssc_json_notice_parser_builds_attachment_url(self) -> None:
+        sample = """{
+          "statusCode": "200",
+          "data": [{
+            "headline": "SSC MTS Examination 2025: Declaration of Result",
+            "createdAt": "2026-12-18T13:33:03.183Z",
+            "attachments": [{"path": "uploads\\\\masterData\\\\NoticeBoards\\\\result_writeup.pdf"}]
+          }]
+        }"""
+        items = parse_ssc_json_notices(sample, "https://ssc.gov.in")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(
+            items[0].url,
+            "https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/result_writeup.pdf",
+        )
+        self.assertIn("2026-12-18", items[0].summary)
 
 
 if __name__ == "__main__":

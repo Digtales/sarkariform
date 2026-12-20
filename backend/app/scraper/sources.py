@@ -9,10 +9,16 @@ OFFICIAL_SOURCES: list[PortalSource] = [
         name="ssc",
         organization="Staff Selection Commission (SSC)",
         base_url="https://ssc.gov.in",
-        feed_url="https://ssc.gov.in/home/notice-board",
-        source_type="ssc_spa",
+        feed_url=(
+            "https://ssc.gov.in/api/general-website/portal/notice-boards"
+            "?page=1&limit=15&contentType=notice-boards&key=createdAt&order=DESC"
+            "&isAttachment=true&language=english"
+            "&attributes=id,headline,examId,contentType,startDate,endDate,language,createdAt"
+        ),
+        source_type="ssc_json",
         default_state="All-India",
-        render_js=True,
+        render_js=False,
+        max_items=15,
     ),
     PortalSource(
         name="rrb",
